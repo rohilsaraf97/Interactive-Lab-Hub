@@ -1,4 +1,5 @@
 # Computer (server.py)
 aiohttp>=3.9
+qrcode>=7          # optional: QR code on the big screen for phones to scan
 # Raspberry Pi (pi_client.py). spidev and gpiozero come with Raspberry Pi OS.
 websockets>=12

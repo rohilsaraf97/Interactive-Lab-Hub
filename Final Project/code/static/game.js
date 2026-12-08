@@ -1,21 +1,7 @@
 'use strict';
 // Glove Band game: lobby, live glove input, note highway, scoring and results.
 
-const PARTS = ['melody', 'chord', 'rhythm'];
-const PART_INFO = {
-  melody: { name: 'Melody', icon: '♪', color: '#3ee6ff', keys: ['q', 'w', 'e', 'r', 't'] },
-  chord:  { name: 'Chords', icon: '♫', color: '#ff4f8b', keys: ['a', 's', 'd', 'f', 'g'] },
-  rhythm: { name: 'Drums',  icon: '◉', color: '#ffd24a', keys: ['z', 'x', 'c', 'v', 'b'] },
-};
-const FINGER_NAMES = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
-const LANE_COLORS = ['#ff5f6d', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7'];
-const JUDGES = [
-  { name: 'PERFECT', win: 0.045, score: 300, acc: 1.0,  color: '#ffd24a' },
-  { name: 'GREAT',   win: 0.090, score: 200, acc: 0.75, color: '#4dff9a' },
-  { name: 'GOOD',    win: 0.140, score: 100, acc: 0.4,  color: '#3ee6ff' },
-];
-const MISS_COLOR = '#ff5f6d';
-const GOOD_WIN = JUDGES[2].win;
+// PARTS, PART_INFO, FINGER_NAMES, LANE_COLORS, JUDGES, rankFor, hexA, ClockSync: see common.js
 
 // ------------------------------------------------------------------ state
 const S = {
@@ -35,6 +21,17 @@ const S = {
   audio: null,    // your own song: { buffer, name, duration }
   custom: null,   // your own song's chart, saved in the browser
   rec: null,      // recording in progress
+  tapCounts: { melody: [0, 0, 0, 0, 0], chord: [0, 0, 0, 0, 0], rhythm: [0, 0, 0, 0, 0] },
+  lastTap: {},    // per part: { lane, vel, source }
+  gloveTapSilent: false,  // a glove tapped while sound was off
+  ws: null,
+  clock: new ClockSync(),          // shared clock with the server, for starting phones in sync
+  roster: { gloves: [], phones: [] },
+  phoneScores: {},                 // live scores from phones during a band song
+  phoneResults: {},                // final results from phones
+  sentSong: '',
+  joinUrl: '',
+  bandFeed: [],                    // "Sam is on FEVER!", "Alex: 25 combo!"
 };
 
 const $ = (id) => document.getElementById(id);
@@ -80,7 +77,12 @@ function updateSoundState() {
   const pill = $('sound-pill');
   pill.className = 'pill ' + (on ? 'on' : 'off');
   pill.textContent = on ? 'Sound on' : 'Sound off: click to turn on';
-  $('sound-gate').classList.toggle('hidden', on || S.screen === 'lobby' || S.screen === 'results');
+  if (on) S.gloveTapSilent = false;
+  const gate = $('sound-gate');
+  gate.textContent = S.gloveTapSilent
+    ? '🔇 Your glove tap arrived, but sound is off. Click here (or press any key) to turn it on.'
+    : '🔇 Sound is off. Click here (or press any key) to turn it on.';
+  gate.classList.toggle('hidden', on || ((S.screen === 'lobby' || S.screen === 'results') && !S.gloveTapSilent));
 }
 
 function testSound() {
@@ -112,35 +114,180 @@ function connect() {
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/game`;
   let ws;
   try { ws = new WebSocket(url); } catch (e) { setTimeout(connect, 2000); return; }
-  ws.onopen = () => setServer(true, 'Server connected');
+  S.ws = ws;
+  ws.onopen = () => {
+    setServer(true, 'Server connected');
+    S.clock.start(ws);
+    S.sentSong = '';
+    sendHostSong();
+  };
   ws.onmessage = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch (err) { return; }
     if (m.type === 'gloves') onGloves(m.gloves || []);
     else if (m.type === 'tap') onTap(m.part, m.finger, m.vel, 'glove');
+    else if (m.type === 'pong') S.clock.onPong(m);
+    else if (m.type === 'phone-tap') onPhoneTap(m);
+    else if (m.type === 'phone-event') onPhoneEvent(m);
+    else if (m.type === 'roster') { S.roster = m; if (S.screen === 'lobby') { renderPhones(); renderParts(); } }
+    else if (m.type === 'phone-score') S.phoneScores[m.cid] = m;
+    else if (m.type === 'phone-result') {
+      S.phoneResults[m.cid] = m;
+      if (S.screen === 'results' && S.game && S.game.band) renderResults(false);
+    }
   };
-  ws.onclose = () => { setServer(false, 'Server offline: retrying…'); setTimeout(connect, 2000); };
+  ws.onclose = () => { S.clock.stop(); setServer(false, 'Server offline: retrying…'); setTimeout(connect, 2000); };
+}
+
+function sendWs(m) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(m)); }
+
+function sendHostSong() {
+  const song = currentSong();
+  const key = `${song.id}|${song.title}`;
+  if (key === S.sentSong) return;
+  S.sentSong = key;
+  sendWs({ type: 'host-song', id: song.id, title: song.title, bpm: song.bpm });
+}
+
+// ------------------------------------------------------------------ phones (one per player, each with a pair of gloves)
+function bandPhones() {
+  return S.roster.phones.filter((p) => p.ready && phonePartsOf(p).length && p.state !== 'playing');
+}
+function phonePartsOf(p) { return Object.values(p.parts || {}).filter(Boolean); }
+function coveredParts() {
+  const out = {};
+  for (const p of bandPhones()) for (const part of phonePartsOf(p)) (out[part] = out[part] || []).push(p.name);
+  return out;
+}
+
+function renderPhones() {
+  const list = $('phone-list');
+  if (!list) return;
+  const phones = S.roster.phones;
+  const stateText = { lobby: 'In lobby', solo: 'Practising', playing: 'Playing', results: 'Results' };
+  list.innerHTML = phones.length ? phones.map((p) => {
+    const hands = Object.keys(p.slots).map((slot) => {
+      const g = p.slots[slot];
+      const part = p.parts[slot];
+      return `<div class="ph-hand">
+        <b style="color:${part ? PART_INFO[part].color : '#a99fd0'}">${part ? `${PART_INFO[part].icon} ${PART_INFO[part].name}` : 'No instrument'}</b>
+        <small class="${g && g.online ? 'live' : ''}">${g ? `● ${escapeHtml(g.glove)}${g.online ? '' : ' (offline)'}` : 'no glove: touch screen'}</small></div>`;
+    }).join('');
+    return `<div class="ph-card" style="--pc:${escapeHtml(p.color)}">
+      <div class="ph-top"><span class="ph-dot"></span><b>${escapeHtml(p.name)}</b>
+        <span class="ph-state ${p.ready ? 'ready' : ''}">${p.ready ? '✓ ' : ''}${stateText[p.state] || p.state}</span></div>${hands}</div>`;
+  }).join('') : '<p class="ph-empty">No phones yet. Scan the code or open the link on each player\'s phone.</p>';
+  const n = bandPhones().length;
+  $('play-btn').textContent = n ? `PLAY ▶ +${n} PHONE${n > 1 ? 'S' : ''}` : 'PLAY ▶';
+}
+
+async function loadJoinInfo() {
+  if (location.protocol === 'file:') return;
+  try {
+    const info = await (await fetch('/api/info')).json();
+    const url = (info.phoneUrls && info.phoneUrls[0]) || `${location.origin}/phone`;
+    S.joinUrl = url;
+    $('join-url').textContent = url.replace(/^https?:\/\//, '');
+    const img = $('join-qr');
+    img.onerror = () => img.classList.add('hidden');
+    img.src = `/api/qr.svg?url=${encodeURIComponent(url)}`;
+  } catch (e) { /* server too old or offline */ }
 }
 
 function onGloves(list) {
   S.gloves = list;
   for (const p of PARTS) {
-    const has = list.some((g) => g.part === p);
+    const has = list.some((g) => g.part === p && g.free !== false);
     if (has && !S.touched[p]) S.modes[p] = 'glove';
   }
   if (S.screen === 'lobby') renderParts();
 }
 
-function gloveFor(part) { return S.gloves.find((g) => g.part === part); }
+function gloveFor(part) { return S.gloves.find((g) => g.part === part && g.free !== false); }
 
 // ------------------------------------------------------------------ input
 function onTap(part, lane, vel, source) {
   if (!PARTS.includes(part) || !(lane >= 0 && lane <= 4)) return;
   flashFinger(part, lane);
+  noteTapForCheck(part, lane, vel, source);
   if (S.screen === 'recording' && S.rec) { handleRecordTap(part, lane, vel, source); return; }
   if (S.screen === 'playing' && S.game) { handleGameTap(part, lane, vel, source); return; }
   if (S.synth) S.synth.play(currentSong(), part, lane, S.synth.now, vel, S.synth.playerBus);
-  if (!soundOn()) updateSoundState();
+  if (!soundOn()) { if (source === 'glove') S.gloveTapSilent = true; updateSoundState(); }
+}
+
+function onPhoneEvent(m) {
+  if (m.kind === 'cheer') { floatCheer(m.emoji, m.name); return; }
+  if (S.screen !== 'playing') return;
+  if (m.kind === 'fever') {
+    if (S.phoneScores[m.cid]) S.phoneScores[m.cid].fever = !!m.on;
+    if (m.on) {
+      S.bandFeed.push({ text: `🔥 ${m.name}: FEVER ×2!`, color: '#ffa94d', at: performance.now(), big: true });
+      if (S.synth && soundOn()) S.synth.impact(S.synth.now + 0.01);
+    }
+  } else if (m.kind === 'milestone') {
+    S.bandFeed.push({ text: `${m.name}: ${m.combo} COMBO!`, color: m.color || '#ffd24a', at: performance.now() });
+  }
+  if (S.bandFeed.length > 4) S.bandFeed.shift();
+}
+
+function floatCheer(emoji, who) {
+  const box = $('floats');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'float-cheer';
+  el.style.left = `${8 + Math.random() * 80}%`;
+  el.innerHTML = `${escapeHtml(emoji)}<small>${escapeHtml(who || '')}</small>`;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function drawBandFeed() {
+  const now = performance.now();
+  S.bandFeed = S.bandFeed.filter((f) => now - f.at < 2800);
+  ctx.textAlign = 'center';
+  S.bandFeed.slice(-3).forEach((f, i, arr) => {
+    const age = (now - f.at) / 2800;
+    const pop = 1 + 0.35 * Math.exp(-(now - f.at) / 90);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (1 - age) * 3);
+    ctx.translate(W / 2, H * 0.3 + (i - arr.length + 1) * 46);
+    ctx.scale(pop, pop);
+    ctx.font = `900 ${f.big ? 30 : 22}px "Segoe UI", system-ui, sans-serif`;
+    const w = ctx.measureText(f.text).width + 36;
+    ctx.fillStyle = 'rgba(10, 6, 30, 0.85)';
+    roundRect(-w / 2, -30, w, 42, 21); ctx.fill();
+    ctx.strokeStyle = f.color; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, 0, 0);
+    ctx.restore();
+  });
+  ctx.globalAlpha = 1;
+}
+
+// A glove paired to a phone: the phone judges it and animates it; the big screen plays its sound.
+function onPhoneTap(m) {
+  const part = m.part, lane = m.finger;
+  if (!PARTS.includes(part) || !(lane >= 0 && lane <= 4)) return;
+  const g = S.game;
+  const playing = S.screen === 'playing' && g;
+  const song = playing ? g.song : currentSong();
+  if (S.synth && soundOn() && !(playing && song.muteGloves)) S.synth.play(song, part, lane, S.synth.now, m.vel, S.synth.playerBus);
+  if (playing) g.flash[part][lane] = 1;
+  else { flashFinger(part, lane); noteTapForCheck(part, lane, m.vel, 'glove'); }
+  if (!soundOn()) { S.gloveTapSilent = true; updateSoundState(); }
+}
+
+function noteTapForCheck(part, lane, vel, source) {
+  S.tapCounts[part][lane]++;
+  S.lastTap[part] = { lane, vel, source };
+  const cnt = document.getElementById(`c-${part}-${lane}`);
+  if (cnt) cnt.textContent = S.tapCounts[part][lane];
+  const last = document.getElementById(`last-${part}`);
+  if (last) {
+    last.textContent = `Last tap: ${FINGER_NAMES[lane]} · strength ${Math.round((vel || 0) * 100)}% · from ${source === 'glove' ? 'glove' : 'keyboard'}`;
+    last.classList.add('live');
+  }
 }
 
 window.addEventListener('keydown', (e) => {
@@ -207,6 +354,7 @@ function renderSongs() {
   card.onclick = () => { S.songIndex = SONGS.length; store('song', S.songIndex); renderSongs(); renderParts(); };
   list.appendChild(card);
   renderCustom();
+  sendHostSong();
 }
 
 function setStatus(text, kind = '') {
@@ -310,6 +458,8 @@ function renderParts() {
     const mode = S.modes[p];
     let status = glove ? `● ${glove.name} connected (${glove.ip})` : 'No glove connected';
     if (mode === 'glove' && !glove) status = 'Waiting for a glove to connect…';
+    const onPhones = coveredParts()[p];
+    if (onPhones && mode === 'auto') status = `📱 Played on phones: ${onPhones.map(escapeHtml).join(', ')}`;
     const card = document.createElement('div');
     card.className = 'part-card';
     card.innerHTML = `
@@ -325,8 +475,12 @@ function renderParts() {
           <div class="finger" id="f-${p}-${l}" style="--c:${LANE_COLORS[l]}">
             <b>${noteLabel(song, p, l)}</b>
             <small>${FINGER_NAMES[l]}${mode === 'keys' ? ' · ' + info.keys[l].toUpperCase() : ''}</small>
+            <i class="tap-count" id="c-${p}-${l}" title="Taps received">${S.tapCounts[p][l]}</i>
           </div>`).join('')}
-      </div>`;
+      </div>
+      <div class="last-tap ${S.lastTap[p] ? 'live' : ''}" id="last-${p}">${S.lastTap[p]
+        ? `Last tap: ${FINGER_NAMES[S.lastTap[p].lane]} · strength ${Math.round(S.lastTap[p].vel * 100)}% · from ${S.lastTap[p].source === 'glove' ? 'glove' : 'keyboard'}`
+        : 'Press a sensor: its finger lights up and the count goes up.'}</div>`;
     card.querySelectorAll('.modes button').forEach((b) => {
       b.onclick = () => { S.modes[p] = b.dataset.m; S.touched[p] = true; renderParts(); };
     });
@@ -356,6 +510,7 @@ function bindSettings() {
   updateSoundState();
   $('play-btn').onclick = startGame;
   $('again-btn').onclick = startGame;
+  loadJoinInfo();
   $('menu-btn').onclick = showLobby;
 }
 
@@ -366,6 +521,7 @@ function showLobby() {
   $('lobby').classList.remove('hidden');
   renderSongs();
   renderParts();
+  renderPhones();
 }
 
 // ------------------------------------------------------------------ game flow
@@ -386,6 +542,10 @@ function startGame() {
   const modes = { ...S.modes };
   const beat = chart.beat;
   const off = chart.offset || 0;
+  const phonesNow = (S.ws && S.ws.readyState === 1 && S.clock.ready) ? bandPhones() : [];
+  const covered = phonesNow.length ? coveredParts() : {};
+  for (const p of PARTS) if (modes[p] === 'auto' && covered[p]) modes[p] = 'phone';
+  const lead = (phonesNow.length ? 1.6 : 0.5) + Math.max(0, 4 * beat - off);
 
   const events = [];
   for (let i = 4; i >= 1; i--) events.push({ type: 'click', t: off - i * beat, accent: i === 4 });
@@ -398,7 +558,9 @@ function startGame() {
 
   S.game = {
     song, chart, modes, events, evIdx: 0,
-    start: synth.now + 0.5 + Math.max(0, 4 * beat - off),
+    start: synth.now + lead,
+    band: phonesNow.length > 0,
+    bandPhones: phonesNow.map((p) => ({ cid: p.cid, name: p.name, color: p.color, parts: phonePartsOf(p) })),
     cursor: { melody: 0, chord: 0, rhythm: 0 },
     autoIdx: { melody: 0, chord: 0, rhythm: 0 },
     stats: { melody: newStats(), chord: newStats(), rhythm: newStats() },
@@ -408,6 +570,19 @@ function startGame() {
     sectionIdx: -1, banner: null, done: false,
   };
   S.particles = [];
+  S.phoneScores = {};
+  S.phoneResults = {};
+  S.bandFeed = [];
+  if (S.game.band) {
+    const msg = { type: 'start', song: song.id, title: song.title, at: S.clock.serverNow() + lead,
+      audioLatency: synth.outputLatency, travel: S.travel };
+    if (song.custom) {
+      const c = S.custom;
+      msg.custom = { notes: c.notes, offset: c.offset || 0, sections: c.sections || [], bpm: c.bpm, soundsFrom: c.soundsFrom, title: c.title };
+      msg.audioDuration = song.audioDuration;
+    }
+    sendWs(msg);
+  }
   S.screen = 'playing';
   updateSoundState();
   if (document.activeElement) document.activeElement.blur();
@@ -425,6 +600,7 @@ function stopMusic() {
 function quitToLobby() {
   clearInterval(S.scheduler);
   stopMusic();
+  if (S.game && S.game.band) sendWs({ type: 'stop' });
   S.game = null;
   showLobby();
 }
@@ -462,7 +638,7 @@ function handleGameTap(part, lane, vel, source) {
   const g = S.game;
   if (!g.song.muteGloves) S.synth.play(g.song, part, lane, S.synth.now, vel, S.synth.playerBus);
   g.flash[part][lane] = 1;
-  if (g.modes[part] === 'auto') return;
+  if (g.modes[part] === 'auto' || g.modes[part] === 'phone') return;
 
   const t = songTime() - (source === 'glove' ? S.latencyMs / 1000 : 0);
   const notes = g.chart.notes[part];
@@ -515,10 +691,11 @@ function update() {
   const t = songTime();
   for (const p of PARTS) {
     const notes = g.chart.notes[p];
-    if (g.modes[p] === 'auto') {
+    if (g.modes[p] === 'auto' || g.modes[p] === 'phone') {
       while (g.autoIdx[p] < notes.length && notes[g.autoIdx[p]].t <= t) {
         const n = notes[g.autoIdx[p]++];
         n.judged = 'AUTO';
+        if (g.modes[p] === 'phone') continue;
         g.flash[p][n.lane] = 0.8;
         const pn = panelFor(p);
         if (pn) burst(pn.x + (n.lane + 0.5) * pn.laneW, pn.hitY, LANE_COLORS[n.lane], 5, false);
@@ -544,22 +721,18 @@ function update() {
 }
 
 // ------------------------------------------------------------------ results
-function rankFor(acc) {
-  if (acc >= 0.95) return 'S';
-  if (acc >= 0.85) return 'A';
-  if (acc >= 0.70) return 'B';
-  if (acc >= 0.55) return 'C';
-  return 'D';
-}
-const STARS = { S: 5, A: 4, B: 3, C: 2, D: 1 };
 
 function finish() {
   clearInterval(S.scheduler);
   stopMusic();
-  const g = S.game;
   S.screen = 'results';
   updateSoundState();
-  const players = PARTS.filter((p) => g.modes[p] !== 'auto' && g.chart.notes[p].length > 0);
+  renderResults(true);
+}
+
+function renderResults(first) {
+  const g = S.game;
+  const players = PARTS.filter((p) => g.modes[p] !== 'auto' && g.modes[p] !== 'phone' && g.chart.notes[p].length > 0);
   let accSum = 0, total = 0, score = 0, fullCombo = players.length > 0;
   const cards = players.map((p) => {
     const st = g.stats[p];
@@ -569,44 +742,62 @@ function finish() {
     if (st.MISS > 0) fullCombo = false;
     const glove = g.modes[p] === 'glove' ? gloveFor(p) : null;
     const who = `${PART_INFO[p].icon} ${PART_INFO[p].name}${glove ? ' · ' + glove.name : g.modes[p] === 'keys' ? ' · Keys' : ''}`;
-    const r = rankFor(acc);
-    return `<div class="res-card">
-      <div class="top"><div class="who">${who}</div><div class="mini-rank rank-${r}">${r}</div></div>
-      <table>
-        <tr><td>Score</td><td>${st.score.toLocaleString()}</td></tr>
-        <tr><td>Accuracy</td><td>${(acc * 100).toFixed(1)}%</td></tr>
-        <tr><td style="color:${JUDGES[0].color}">Perfect</td><td>${st.PERFECT}</td></tr>
-        <tr><td style="color:${JUDGES[1].color}">Great</td><td>${st.GREAT}</td></tr>
-        <tr><td style="color:${JUDGES[2].color}">Good</td><td>${st.GOOD}</td></tr>
-        <tr><td style="color:${MISS_COLOR}">Miss</td><td>${st.MISS}</td></tr>
-        <tr><td>Max combo</td><td>${st.maxCombo}</td></tr>
-      </table></div>`;
+    return resultCard(who, rankFor(acc), st.score, acc, st, st.maxCombo);
   });
+  const phones = g.band ? g.bandPhones : [];
+  for (const ph of phones) {
+    const r = S.phoneResults[ph.cid];
+    if (!r) {
+      cards.push(`<div class="res-card waiting"><div class="top"><div class="who">📱 ${escapeHtml(ph.name)}</div></div><p>Waiting for this phone's score…</p></div>`);
+      fullCombo = false;
+      continue;
+    }
+    const hands = (r.hands || []).map((h) => (PART_INFO[h.part] ? PART_INFO[h.part].name : h.part)).join(' + ');
+    accSum += (r.acc || 0) * (r.total || 0); total += r.total || 0; score += r.score || 0;
+    if ((r.MISS || 0) > 0) fullCombo = false;
+    cards.push(resultCard(`📱 ${escapeHtml(r.name)} <small>${hands}</small>`, r.rank || rankFor(r.acc || 0), r.score || 0, r.acc || 0, r, r.maxCombo || 0, r.color));
+  }
+  const count = players.length + phones.length;
 
   const acc = total ? accSum / total : 0;
-  const rank = players.length ? rankFor(acc) : '—';
+  const rank = count ? rankFor(acc) : '—';
   $('res-song').textContent = g.song.title;
-  $('res-title').textContent = players.length ? ({ S: 'LEGENDARY!', A: 'AMAZING!', B: 'GREAT SHOW!', C: 'NICE TRY!', D: 'KEEP PRACTICING!' })[rank] : 'Demo finished';
+  $('res-title').textContent = count ? RANK_TITLES[rank] : 'Demo finished';
   const rEl = $('res-rank');
   rEl.textContent = rank;
   rEl.className = 'rank-letter rank-' + rank;
-  rEl.style.animation = 'none'; void rEl.offsetWidth; rEl.style.animation = '';
+  if (first) { rEl.style.animation = 'none'; void rEl.offsetWidth; rEl.style.animation = ''; }
   const stars = STARS[rank] || 0;
-  $('res-stars').innerHTML = [0, 1, 2, 3, 4].map((i) => `<span class="${i < stars ? 'on' : ''}" style="animation-delay:${0.5 + i * 0.12}s">★</span>`).join('');
+  $('res-stars').innerHTML = [0, 1, 2, 3, 4].map((i) => `<span class="${i < stars ? 'on' : ''}" style="animation-delay:${first ? 0.5 + i * 0.12 : 0}s">★</span>`).join('');
   $('res-score').textContent = score.toLocaleString();
-  $('res-acc').textContent = players.length ? `Band accuracy ${(acc * 100).toFixed(1)}% · best band combo ${g.bandMax}` : 'Set a part to GLOVE or KEYS to be scored';
+  $('res-acc').textContent = count ? `Band accuracy ${(acc * 100).toFixed(1)}%${players.length ? ` · best band combo ${g.bandMax}` : ''}` : 'Set a part to GLOVE or KEYS to be scored';
   const badges = [];
   if (fullCombo) badges.push('<span class="badge">FULL COMBO</span>');
-  if (players.length >= 2) badges.push(`<span class="badge alt">${players.length}-PLAYER BAND</span>`);
+  if (count >= 2) badges.push(`<span class="badge alt">${count}-PLAYER BAND</span>`);
+  if (phones.length) badges.push(`<span class="badge alt">📱 ${phones.length} PHONE${phones.length > 1 ? 'S' : ''}</span>`);
   $('res-badges').innerHTML = badges.join('');
   $('res-players').innerHTML = cards.join('');
   $('results').classList.remove('hidden');
 
-  if (players.length) {
+  if (first && count) {
     const prev = load('best.' + g.song.id, null);
     if (!prev || score > prev.score) store('best.' + g.song.id, { score, rank });
   }
-  if (rank === 'S' || rank === 'A') confetti(rank === 'S' ? 160 : 90);
+  if (first && (rank === 'S' || rank === 'A')) confetti(rank === 'S' ? 160 : 90);
+}
+
+function resultCard(who, r, score, acc, st, maxCombo, color) {
+  return `<div class="res-card"${color ? ` style="border-color:${escapeHtml(color)}"` : ''}>
+      <div class="top"><div class="who">${who}</div><div class="mini-rank rank-${r}">${r}</div></div>
+      <table>
+        <tr><td>Score</td><td>${score.toLocaleString()}</td></tr>
+        <tr><td>Accuracy</td><td>${(acc * 100).toFixed(1)}%</td></tr>
+        <tr><td style="color:${JUDGES[0].color}">Perfect</td><td>${st.PERFECT || 0}</td></tr>
+        <tr><td style="color:${JUDGES[1].color}">Great</td><td>${st.GREAT || 0}</td></tr>
+        <tr><td style="color:${JUDGES[2].color}">Good</td><td>${st.GOOD || 0}</td></tr>
+        <tr><td style="color:${MISS_COLOR}">Miss</td><td>${st.MISS || 0}</td></tr>
+        <tr><td>Max combo</td><td>${maxCombo}</td></tr>
+      </table></div>`;
 }
 
 // ------------------------------------------------------------------ effects
@@ -733,9 +924,10 @@ function drawBackground(dt) {
 let panels = [];
 function layout() {
   const gap = Math.max(12, Math.min(26, W * 0.02));
-  const pw = Math.min(330, (W - 40 - gap * 2) / 3);
+  const board = S.game && S.game.band ? Math.min(230, W * 0.2) : 0;   // room for the phone scoreboard
+  const pw = Math.min(330, (W - 40 - gap * 2 - board) / 3);
   const total = pw * 3 + gap * 2;
-  const x0 = (W - total) / 2;
+  const x0 = board + (W - board - total) / 2;
   const top = S.game && S.game.chart.lyrics && S.game.chart.lyrics.length ? 124 : 96;
   const hitY = H - 96;
   panels = PARTS.map((part, i) => ({ part, x: x0 + i * (pw + gap), w: pw, laneW: pw / 5, top, hitY }));
@@ -769,7 +961,8 @@ function drawGame() {
   ctx.fillStyle = 'rgba(255,255,255,0.5)';
   for (const s of g.chart.sections) ctx.fillRect(L.x0 + (s.t / g.chart.duration) * L.total - 1, barY - 3, 2, barH + 6);
 
-  const bandScore = PARTS.reduce((s, p) => s + g.stats[p].score, 0);
+  const phoneTotal = g.band ? Object.values(S.phoneScores).reduce((s, x) => s + (x.score || 0), 0) : 0;
+  const bandScore = PARTS.reduce((s, p) => s + g.stats[p].score, 0) + phoneTotal;
   g.shownScore += (bandScore - g.shownScore) * 0.15;
   ctx.textAlign = 'left';
   ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
@@ -783,11 +976,13 @@ function drawGame() {
   ctx.fillStyle = '#a99fd0';
   ctx.fillText('BAND COMBO', L.x0 + L.total, 22);
   ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = g.bandCombo >= 20 ? '#ffd24a' : '#ffffff';
-  ctx.fillText(String(g.bandCombo), L.x0 + L.total, 50);
+  const combo = g.bandCombo + (g.band ? Object.values(S.phoneScores).reduce((s, x) => s + (x.combo || 0), 0) : 0);
+  ctx.fillStyle = combo >= 20 ? '#ffd24a' : '#ffffff';
+  ctx.fillText(String(combo), L.x0 + L.total, 50);
 
   for (const p of panels) drawPanel(p, t);
   drawLyrics(g.chart.lyrics, t, 90);
+  if (g.band) { drawPhoneBoard(L); drawBandFeed(); }
 
   // ---------- count-in & banners
   const beat = g.chart.beat;
@@ -826,6 +1021,43 @@ function drawGame() {
   }
 }
 
+function drawPhoneBoard(L) {
+  const g = S.game;
+  const rows = g.bandPhones.map((ph) => ({ ...ph, live: S.phoneScores[ph.cid] || {} }))
+    .sort((a, b) => (b.live.score || 0) - (a.live.score || 0));
+  const w = Math.max(150, Math.min(220, L.x0 - 24));
+  const x = 12;
+  const y0 = L.top;
+  const rowH = 46;
+  ctx.fillStyle = 'rgba(10, 6, 30, 0.82)';
+  roundRect(x, y0, w, 30 + rows.length * rowH, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(160,130,255,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#a99fd0';
+  ctx.fillText('📱 PHONE PLAYERS', x + 12, y0 + 19);
+  rows.forEach((r, i) => {
+    const y = y0 + 30 + i * rowH;
+    ctx.fillStyle = r.color;
+    ctx.beginPath(); ctx.arc(x + 18, y + 14, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText((r.live.fever ? '🔥 ' : '') + r.name.slice(0, 14), x + 30, y + 19);
+    ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#a99fd0';
+    const acc = r.live.judged ? ` · ${Math.round((r.live.acc || 0) * 100)}%` : '';
+    ctx.fillText(`${r.parts.map((p) => PART_INFO[p].name).join(' + ')}${acc}`, x + 30, y + 34);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText((r.live.score || 0).toLocaleString(), x + w - 12, y + 19);
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = (r.live.combo || 0) >= 20 ? '#ffd24a' : '#a99fd0';
+    ctx.fillText(`${r.live.combo || 0}× combo`, x + w - 12, y + 34);
+  });
+}
+
 function drawPanel(p, t) {
   const g = S.game;
   const info = PART_INFO[p.part];
@@ -846,15 +1078,17 @@ function drawPanel(p, t) {
   ctx.font = '900 16px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(`${info.icon} ${info.name.toUpperCase()}`, p.x + 12, p.top + 24);
   const glove = gloveFor(p.part);
-  const tag = mode === 'auto' ? 'AUTO' : mode === 'keys' ? 'KEYS' : (glove ? glove.name.toUpperCase() : 'NO GLOVE');
+  const onPhones = mode === 'phone' ? g.bandPhones.filter((ph) => ph.parts.includes(p.part)).map((ph) => ph.name) : [];
+  const tag = mode === 'auto' ? 'AUTO' : mode === 'phone' ? `ON PHONES: ${onPhones.join(', ').toUpperCase()}`
+    : mode === 'keys' ? 'KEYS' : (glove ? glove.name.toUpperCase() : 'NO GLOVE');
   ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#a99fd0';
   ctx.fillText(tag, p.x + 12, p.top + 40);
   ctx.textAlign = 'right';
   ctx.font = '900 16px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(st.score.toLocaleString(), p.x + p.w - 12, p.top + 24);
-  if (mode !== 'auto') {
+  if (mode !== 'phone') ctx.fillText(st.score.toLocaleString(), p.x + p.w - 12, p.top + 24);
+  if (mode !== 'auto' && mode !== 'phone') {
     ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = st.mult > 1 ? '#ffd24a' : '#a99fd0';
     ctx.fillText(`×${st.mult}`, p.x + p.w - 12, p.top + 40);
@@ -920,7 +1154,7 @@ function drawPanel(p, t) {
     const x = p.x + n.lane * p.laneW + p.laneW * 0.09;
     const w = p.laneW * 0.82;
     const c = LANE_COLORS[n.lane];
-    ctx.globalAlpha = n.judged === 'MISS' ? 0.25 : (mode === 'auto' ? 0.6 : 1);
+    ctx.globalAlpha = n.judged === 'MISS' ? 0.25 : (mode === 'auto' || mode === 'phone' ? 0.6 : 1);
     const ng = ctx.createLinearGradient(0, y - noteH / 2, 0, y + noteH / 2);
     ng.addColorStop(0, '#ffffff');
     ng.addColorStop(0.35, c);
@@ -934,10 +1168,10 @@ function drawPanel(p, t) {
   }
   ctx.globalAlpha = 1;
 
-  if (mode === 'auto') {
+  if (mode === 'auto' || mode === 'phone') {
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('AUTO', p.x + p.w / 2, p.top + (p.hitY - p.top) / 2);
+    ctx.fillText(mode === 'phone' ? 'PHONES' : 'AUTO', p.x + p.w / 2, p.top + (p.hitY - p.top) / 2);
     return;
   }
 
@@ -1156,10 +1390,6 @@ function drawRecording() {
   ctx.fillText(`${hint}   ·   ESC or ENTER: stop and save`, W / 2, H - 22);
 }
 
-function hexA(hex, a) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, Math.min(1, a))})`;
-}
 
 // ------------------------------------------------------------------ main loop
 let last = performance.now();

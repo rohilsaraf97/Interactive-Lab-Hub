@@ -9,6 +9,7 @@
 </head>
 <body>
   <canvas id="stage"></canvas>
+  <div id="floats" class="floats" aria-hidden="true"></div>
   <button id="sound-gate" class="sound-gate hidden" type="button">🔇 Sound is off. Click here (or press any key) to turn it on.</button>
 
   <!-- Lobby: song select and band setup -->
@@ -53,6 +54,17 @@
     <h2 class="section-title">2 · Set up the band</h2>
     <div id="part-list" class="part-list"></div>
 
+    <h2 class="section-title">3 · Phones <small>one per player, each with their own glove</small></h2>
+    <div class="phone-panel">
+      <div class="join-box">
+        <img id="join-qr" class="join-qr" alt="QR code for the phone page">
+        <div><p>On each player's phone (same Wi-Fi), scan the code or open</p><p id="join-url" class="join-url">…/phone</p>
+          <p class="join-help">Each player pairs their glove on their phone and picks an instrument. The phone shows that
+          player's notes; all sound comes from this computer. Instruments nobody picks are played by the computer.</p></div>
+      </div>
+      <div id="phone-list" class="phone-list"></div>
+    </div>
+
     <div class="bottom-row">
       <div class="settings">
         <label>Glove delay fix <output id="lat-out">30 ms</output>
@@ -92,6 +104,7 @@
 
   <script src="/static/songs.js"></script>
   <script src="/static/audio.js"></script>
+  <script src="/static/common.js"></script>
   <script src="/static/game.js"></script>
 </body>
 </html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b0620">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Glove Band · Player</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/phone.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <!-- Join -->
+  <section id="join" class="screen">
+    <h1 class="logo">GLOVE<span>BAND</span></h1>
+    <p class="sub">Player phone: your notes, your sound, your FEVER</p>
+    <label class="field">Your name
+      <input id="j-name" maxlength="24" autocomplete="nickname" placeholder="e.g. Alex"></label>
+    <p class="field-label">Your colour</p>
+    <div id="j-colors" class="colors"></div>
+    <button id="j-go" class="big-btn" type="button">JOIN THE BAND</button>
+    <p class="note">Joining turns on this phone's sound. The big screen plays the band too.</p>
+  </section>
+
+  <!-- Lobby -->
+  <section id="lobby" class="screen hidden">
+    <header class="top">
+      <button id="me" class="me" type="button"><span id="me-dot" class="dot"></span><b id="me-name"></b><small>edit</small></button>
+      <span id="conn" class="pill off">Connecting…</span>
+    </header>
+
+    <div class="card">
+      <h2>Your glove</h2>
+      <div id="hand-glove" class="hand"></div>
+      <p class="note">To pair, tap <b>Pair</b> and press any finger on your glove. Each finger lights up here when it's pressed.</p>
+    </div>
+
+    <div class="card">
+      <h2>Your instrument</h2>
+      <div id="parts-glove" class="parts"></div>
+      <p class="note">Instruments nobody picks are played by the computer.</p>
+    </div>
+
+    <div class="card band">
+      <h2>Band</h2>
+      <p id="band-status" class="band-status"></p>
+      <label class="check"><input id="ready" type="checkbox"> Play along when the big screen starts a song</label>
+      <p class="field-label">Cheer the band</p>
+      <div class="cheers" data-cheers></div>
+    </div>
+
+    <div class="card">
+      <h2>Settings</h2>
+      <label class="slider">Glove delay fix <output id="lat-out"></output>
+        <input id="latency" type="range" min="0" max="150" step="5"></label>
+      <label class="slider">Note speed <output id="speed-out"></output>
+        <input id="speed" type="range" min="1.0" max="3.0" step="0.1"></label>
+      <label class="slider">Volume <output id="vol-out"></output>
+        <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+      <label class="check"><input id="phone-sound" type="checkbox"> Play my glove on this phone</label>
+      <label class="check"><input id="sfx" type="checkbox"> Game sound effects (hits, combos, FEVER)</label>
+      <button id="test-sound" class="ghost-btn" type="button">🔊 Test sound</button>
+      <p class="note">Glove delay fix: raise it if your hits show as LATE. Note speed: how long notes take to fall.</p>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="results" class="screen hidden">
+    <p id="r-song" class="eyebrow"></p>
+    <div id="r-rank" class="rank-letter"></div>
+    <div id="r-stars" class="stars"></div>
+    <h2 id="r-title" class="r-title"></h2>
+    <div id="r-score" class="big-score"></div>
+    <div id="r-acc" class="acc"></div>
+    <div id="r-hands" class="r-hands"></div>
+    <div class="cheers" data-cheers></div>
+    <button id="r-back" class="big-btn" type="button">BACK TO LOBBY</button>
+  </section>
+
+  <button id="quit" class="quit hidden" type="button" aria-label="Leave song">✕</button>
+  <button id="sound-gate" class="sound-gate hidden" type="button">🔇 Tap here to turn sound on</button>
+  <div id="floats" class="floats" aria-hidden="true"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/songs.js"></script>
+  <script src="/static/audio.js"></script>
+  <script src="/static/common.js"></script>
+  <script src="/static/phone.js"></script>
+</body>
+</html>

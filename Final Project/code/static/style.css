@@ -84,9 +84,16 @@ button.pill.on { cursor: default; }
 .finger small { font-size: 10px; color: var(--muted); }
 .finger.flash { background: var(--c); transform: scale(1.08); }
 .finger.flash b, .finger.flash small { color: #0b0620; }
+.finger { position: relative; }
+.tap-count { position: absolute; top: -7px; right: -5px; min-width: 18px; padding: 1px 5px; border-radius: 999px;
+  background: #241650; border: 1px solid var(--line); font: 700 10px/14px "Segoe UI", system-ui, sans-serif; font-style: normal; color: var(--muted); }
+.finger.flash .tap-count { background: #fff; color: #0b0620; }
+.last-tap { margin-top: 8px; font-size: 11px; color: var(--muted); min-height: 14px; }
+.last-tap.live { color: #c9f7ff; }
 
 .bottom-row { display: flex; gap: 20px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; margin-top: 24px; }
 .settings { display: flex; gap: 22px; flex-wrap: wrap; }
+#test-sound { align-self: flex-end; height: auto; padding: 8px 14px; }
 .settings label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); letter-spacing: 0.06em; min-width: 160px; }
 .settings output { color: var(--text); font-weight: 700; margin-left: 6px; }
 input[type=range] { accent-color: var(--pink); width: 100%; }
@@ -155,3 +162,34 @@ input[type=range] { accent-color: var(--pink); width: 100%; }
 .cp-note.ok { color: var(--green); }
 .cp-note.warn { color: var(--gold); }
 .cp-help { font-size: 12px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+
+/* phones */
+.section-title small { font-size: 11px; letter-spacing: 0.04em; text-transform: none; color: var(--muted); font-weight: 600; margin-left: 8px; }
+.phone-panel { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 16px; margin-bottom: 18px; }
+@media (max-width: 860px) { .phone-panel { grid-template-columns: 1fr; } }
+.join-box { display: flex; gap: 14px; align-items: center; background: rgba(20, 12, 52, 0.7); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+.join-box p { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.join-qr { width: 118px; height: 118px; background: #fff; border-radius: 10px; padding: 4px; flex: 0 0 auto; }
+.join-qr.hidden { display: none; }
+.join-url { font-size: 16px !important; font-weight: 800; color: var(--text) !important; word-break: break-all; }
+.join-help { font-size: 11px !important; line-height: 1.4; }
+.phone-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; align-content: start; }
+.ph-empty { color: var(--muted); font-size: 13px; margin: 8px 0; }
+.ph-card { background: rgba(20, 12, 52, 0.7); border: 1px solid var(--line); border-left: 4px solid var(--pc); border-radius: 14px; padding: 10px 12px; }
+.ph-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ph-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); }
+.ph-state { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 700; }
+.ph-state.ready { color: #4dff9a; }
+.ph-hand { display: grid; grid-template-columns: 84px 1fr; gap: 6px; align-items: baseline; font-size: 13px; padding: 2px 0; }
+.ph-hand span { color: var(--muted); font-weight: 800; }
+.ph-hand small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-hand small.live { color: #4dff9a; }
+.res-card .who small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.res-card.waiting p { color: var(--muted); font-size: 13px; }
+
+/* cheers from phones */
+.floats { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.float-cheer { position: absolute; bottom: 8%; font-size: 64px; text-align: center; animation: floatUp 2.6s ease-out forwards; }
+.float-cheer small { display: block; font: 800 15px "Segoe UI", system-ui, sans-serif; color: #fff; text-shadow: 0 1px 8px #000; }
+@keyframes floatUp { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 12% { opacity: 1; transform: translateY(-30px) scale(1.15); }
+  100% { transform: translateY(-70vh) scale(1); opacity: 0; } }
