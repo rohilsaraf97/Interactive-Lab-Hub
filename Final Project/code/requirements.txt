@@ -1,0 +1,4 @@
+# Computer (server.py)
+aiohttp>=3.9
+# Raspberry Pi (pi_client.py). spidev and gpiozero come with Raspberry Pi OS.
+websockets>=12

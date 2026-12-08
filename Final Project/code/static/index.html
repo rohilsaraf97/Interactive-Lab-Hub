@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glove Band</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <button id="sound-gate" class="sound-gate hidden" type="button">🔇 Sound is off. Click here (or press any key) to turn it on.</button>
+
+  <!-- Lobby: song select and band setup -->
+  <section id="lobby" class="overlay">
+    <header class="logo-row">
+      <div>
+        <h1 class="logo">GLOVE<span>BAND</span></h1>
+        <p class="tagline">Tap any surface. Play as a band.</p>
+      </div>
+      <div class="pills">
+        <button id="sound-pill" class="pill off" type="button">Sound off: click to turn on</button>
+        <div id="server-pill" class="pill off">Server: connecting…</div>
+      </div>
+    </header>
+
+    <h2 class="section-title">1 · Pick a song</h2>
+    <div id="song-list" class="song-list"></div>
+
+    <!-- Your own song: load audio, record a chart, add lyrics -->
+    <div id="custom-panel" class="custom-panel hidden">
+      <div class="cp-grid">
+        <label class="file-btn">♪ Load your audio file<input id="cp-audio" type="file" accept="audio/*" hidden></label>
+        <span id="cp-audio-name" class="cp-note">No audio loaded</span>
+        <label>Title <input id="cp-title" type="text" maxlength="60"></label>
+        <label>Tempo (BPM, for the count-in) <input id="cp-bpm" type="number" min="40" max="240" step="1"></label>
+        <label>Glove sounds from <select id="cp-sounds"></select></label>
+        <label class="check"><input id="cp-glove-sounds" type="checkbox"> Play glove sounds over the track</label>
+      </div>
+      <label class="cp-lyrics">Lyrics (optional): one line each. While recording, press SPACE as each line starts.
+        <textarea id="cp-lyrics" rows="4" placeholder="Type your lyric lines here"></textarea></label>
+      <div class="cp-actions">
+        <button id="cp-record" class="rec-btn">● RECORD CHART</button>
+        <button id="cp-export" class="ghost-btn small">Export chart</button>
+        <label class="ghost-btn small">Import chart<input id="cp-import" type="file" accept=".json,application/json" hidden></label>
+        <button id="cp-clear" class="ghost-btn small">Clear notes</button>
+      </div>
+      <p id="cp-status" class="cp-note"></p>
+      <p class="cp-help">To make a chart: set the parts you want to record to KEYS or GLOVE and the rest to AUTO, press RECORD and tap along with the song.
+        Each recording replaces only the parts you played, so you can do melody, chords and drums in separate passes. Then press PLAY.</p>
+    </div>
+
+    <h2 class="section-title">2 · Set up the band</h2>
+    <div id="part-list" class="part-list"></div>
+
+    <div class="bottom-row">
+      <div class="settings">
+        <label>Glove delay fix <output id="lat-out">30 ms</output>
+          <input id="latency" type="range" min="0" max="150" step="5" value="30"></label>
+        <label>Note speed <output id="speed-out">1.8 s</output>
+          <input id="speed" type="range" min="1.0" max="3.0" step="0.1" value="1.8"></label>
+        <label>Volume <output id="vol-out">80%</output>
+          <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+        <button id="test-sound" class="ghost-btn small" type="button">🔊 Test sound</button>
+      </div>
+      <button id="play-btn" class="play-btn">PLAY ▶</button>
+    </div>
+    <p class="hint">No gloves yet? Set a part to <b>Keys</b>: melody Q W E R T · chords A S D F G · drums Z X C V B. Esc quits a song.</p>
+  </section>
+
+  <!-- Results -->
+  <section id="results" class="overlay hidden">
+    <div class="results-head">
+      <p class="eyebrow" id="res-song"></p>
+      <h2 id="res-title">Show complete!</h2>
+    </div>
+    <div class="band-rank">
+      <div id="res-rank" class="rank-letter">S</div>
+      <div>
+        <div id="res-stars" class="stars"></div>
+        <div id="res-score" class="big-score"></div>
+        <div id="res-acc" class="acc"></div>
+        <div id="res-badges" class="badges"></div>
+      </div>
+    </div>
+    <div id="res-players" class="res-players"></div>
+    <div class="res-buttons">
+      <button id="again-btn" class="play-btn">PLAY AGAIN ↻</button>
+      <button id="menu-btn" class="ghost-btn">SONG SELECT</button>
+    </div>
+  </section>
+
+  <script src="/static/songs.js"></script>
+  <script src="/static/audio.js"></script>
+  <script src="/static/game.js"></script>
+</body>
+</html>

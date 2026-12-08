@@ -1,0 +1,201 @@
+# Glove Band
+
+A rhythm game for the Glove Band project. Each Raspberry Pi glove sends finger taps over Wi-Fi to a
+server on your computer. The browser game shows scrolling notes, judges every tap
+(PERFECT / GREAT / GOOD / MISS), plays the music and ranks the band at the end (S, A, B, C, D).
+
+```
+ Pi 1 (melody glove) ─┐
+ Pi 2 (chord glove)  ─┼── Wi-Fi ──► server.py on the computer ──► game page in Chrome ──► speakers
+ Pi 3 (drum glove)   ─┘            (port 8080)                     (http://localhost:8080)
+```
+
+## Files
+
+| File | Runs on | What it does |
+|---|---|---|
+| `server.py` | Computer | Serves the game page and relays glove taps to it |
+| `static/` | Browser | The game: lobby, note highway, sounds, scoring, results |
+| `static/songs.js` | Browser | The songs. Edit it to add your own |
+| `pi_client.py` | Each Pi | Reads the 5 finger sensors (MCP3008) and sends taps |
+
+## 1. Start the server (computer)
+
+**On a Mac, the easy way:** double-click `start-mac.command`. The first run sets up the Python
+packages (about a minute), then the game opens in your browser. Leave the window open while you play.
+If macOS says it can't check the file, right-click it → **Open** → **Open** (only needed once). If it asks
+whether Python may accept incoming connections, click **Allow** so the Pis can connect.
+
+**Any computer, by hand:** needs Python 3.9 or newer.
+
+```bash
+pip install aiohttp
+python server.py
+```
+
+It prints something like:
+
+```
+  Game page:   http://localhost:8080
+  Pis connect: ws://192.168.137.1:8080/ws/glove
+```
+
+Open the game page in Chrome. Note the `ws://…` address: the Pis need it.
+
+**Network tips**
+- The computer and all Pis must be on the same network. School Wi-Fi often blocks devices from
+  talking to each other, so turn on the computer's hotspot (Windows: Settings → Mobile hotspot,
+  Mac: Internet Sharing) or bring a cheap travel router.
+- If Windows asks about the firewall the first time, allow Python on **private networks**.
+
+## 2. Set up each Pi
+
+Once per Pi:
+
+```bash
+sudo raspi-config                 # Interface Options → SPI → Enable, then reboot
+python3 -m venv --system-site-packages ~/gb
+~/gb/bin/pip install websockets
+```
+
+Copy `pi_client.py` onto the Pi (USB stick, `scp`, or GitHub).
+
+Check the wiring first. You should see each bar jump when you press that finger:
+
+```bash
+~/gb/bin/python pi_client.py --monitor
+```
+
+Then connect to the game. Use the address the server printed, and give each Pi its own part:
+
+```bash
+~/gb/bin/python pi_client.py --server ws://192.168.137.1:8080/ws/glove --part melody --name "Pi 1"
+~/gb/bin/python pi_client.py --server ws://192.168.137.1:8080/ws/glove --part chord  --name "Pi 2"
+~/gb/bin/python pi_client.py --server ws://192.168.137.1:8080/ws/glove --part rhythm --name "Pi 3"
+```
+
+Keep your fingers off the sensors for the first second; that's when it measures the resting level.
+The glove appears in the game lobby straight away, and its finger boxes light up as you tap.
+
+## 3. Play
+
+1. Pick a song.
+2. For each part choose **GLOVE** (Pi), **KEYS** (keyboard) or **AUTO** (computer plays it).
+   Parts switch to GLOVE by themselves when a glove connects.
+3. Press **PLAY**. After a 4-beat count-in, tap as each note reaches the line. **Esc** quits.
+
+Keyboard keys: melody `Q W E R T` · chords `A S D F G` · drums `Z X C V B` (thumb → pinky).
+
+What each finger plays is shown on the lobby cards and on the notes, and changes per song:
+
+| Glove | Thumb → Pinky |
+|---|---|
+| Melody | five notes, e.g. A B C D E |
+| Chords | five chords, e.g. Am F C G Em |
+| Drums | kick, snare, hi-hat, tom, crash |
+
+### Scoring
+
+| Judgement | Timing | Points |
+|---|---|---|
+| PERFECT | within ±45 ms | 300 |
+| GREAT | within ±90 ms | 200 |
+| GOOD | within ±140 ms | 100 |
+| MISS | note passed | 0, combo resets |
+
+Every 10 notes in a row raises your multiplier (up to ×4). At the end each player and the band get
+a rank from accuracy: **S** ≥ 95%, **A** ≥ 85%, **B** ≥ 70%, **C** ≥ 55%, else **D**, plus stars and
+badges like FULL COMBO. Best scores are saved per song.
+
+## No sound?
+
+- Browsers keep a page silent until you click it or press a key. Glove taps don't count. Click
+  anywhere on the page once (the pill at the top turns green: **Sound on**), or press **🔊 Test sound**.
+- Check the *Volume* slider, your computer's volume, and that the browser tab isn't muted.
+- Still nothing? Try Chrome: open `http://localhost:8080` in it.
+
+## Tuning
+
+- **Taps missed** → lower the threshold: `--threshold 0.06`. **Extra taps** → raise it: `--threshold 0.15`.
+- **Always "LATE" with gloves** → raise *Glove delay fix* in the lobby (it subtracts Wi-Fi and sensor delay).
+  Always "EARLY" → lower it.
+- **Notes too fast or too slow** → *Note speed* slider (seconds a note takes to fall).
+
+## Testing without gloves
+
+- Set parts to **KEYS** and play on the keyboard.
+- Pretend to be a Pi from any computer (type 1–5 and Enter to tap):
+  `python pi_client.py --mock --server ws://localhost:8080/ws/glove --part chord`
+
+## Play your own song (bring your own track)
+
+The last card in the song list, **+ Your song**, plays any audio file you have (MP3, M4A, WAV) as the
+backing track, and you make the note chart yourself by playing along.
+
+1. Click **+ Your song**, then **♪ Load your audio file**. Set the title and tempo (the tempo is only
+   used for the four-click count-in).
+2. Optional: type lyric lines in the box, one per line.
+3. In *Set up the band*, set the parts you want to record to **KEYS** or **GLOVE** and the rest to **AUTO**.
+4. Press **● RECORD CHART**. After four clicks the track starts; tap along on your gloves or keys.
+   Press **Space** as each lyric line starts. Press **Esc** or **Enter** to stop and save (it also
+   stops by itself at the end of the track).
+5. Press **PLAY**. Your taps are now the notes, and the lyrics show above the highway at the times
+   you marked.
+
+Each recording only replaces the parts you recorded, so you can record melody, chords and drums in
+separate passes (or one per player). Untick *Play glove sounds over the track* if you only want to hear
+the track. *Glove sounds from* picks which song's notes and chords the gloves play.
+
+The chart and lyrics are saved in the browser, but the audio file is not: load it again after a reload.
+**Export chart** saves a `.gloveband.json` file you can share; **Import chart** loads one (load the same
+audio file with it). **Clear notes** wipes the recorded notes and lyric timings.
+
+To time lyric lines without re-recording notes, set every part to **AUTO**, type the lines, and press
+**● RECORD CHART**: only the Space-bar timings are saved.
+
+### Ready-made chart: Legends Never Die
+
+`charts/legends-never-die.gloveband.json` is a full chart (all three gloves, about 3:55) synced to the
+Against the Current MP3. In **+ Your song**, load your MP3, then **Import chart** and pick this file.
+The chord and drum notes follow the track's 140 BPM beat grid, its chord changes (E, C, D, Am, with the
+B chords left to the band) and each section's groove. The melody glove plays an original line on the
+chord notes, not the vocal melody. No lyrics are included; type your own lines if you want them on
+screen.
+
+A chart can set `offset` (seconds to the track's first beat) so the count-in clicks land on the beat,
+and `sections` (`[{"name": "Chorus", "t": 62.08}, …]`) for the section banners.
+
+## Adding songs
+
+Songs live in `static/songs.js`. Copy an entry in `SONGS` and change:
+
+- `bpm`, `title`, `key`
+- `melody.labels` / `melody.midi`: the five notes on the melody glove
+- `chord.labels` / `chord.voicings` / `chord.roots`: the five chords on the chord glove
+- `sections`: each has `bars`, a chord progression `prog` (using your five chord labels), and
+  patterns for melody (`mel`), chords (`chord`) and drums (`drum`). Use `mel: 'rest'` for a
+  chords-and-drums-only section. New patterns are lists of `[beat, finger]`.
+
+"Legends Never Die" uses the song's chords, tempo and a drum groove; the melody glove plays an original
+harmony line rather than the vocal melody. The other three songs are originals written for this project.
+
+## Start a Pi's client automatically on boot (optional)
+
+Create `/etc/systemd/system/gloveband.service` (change the user, address and part):
+
+```ini
+[Unit]
+Description=Glove Band glove client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+ExecStart=/home/pi/gb/bin/python /home/pi/pi_client.py --server ws://192.168.137.1:8080/ws/glove --part melody --name "Pi 1"
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then `sudo systemctl enable --now gloveband`.
