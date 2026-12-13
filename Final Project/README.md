@@ -124,7 +124,15 @@ At final presentations (Dec 7), classmates stopped by our table during the walk-
 ![Users smiling while trying the gloves](media/testing/users-smiling-trying-gloves.jpeg)
 ![User trying a glove, closeup](media/testing/users-trying-gloves-closeup.jpeg)
 
-Video clips from the same session: `media/testing/video-1.mp4` through `video-7.mp4`.
+Video clips from the same session (hosted on Drive to keep the repo small):
+
+- [video-1](https://drive.google.com/file/d/1MTXZCUgcWvcunsirSQsW9Cvhhi4d9gez/view)
+- [video-2](https://drive.google.com/file/d/1ZtJnZ6uMoBimgYJgFU6z_O5g2kEXVoU5/view)
+- [video-3](https://drive.google.com/file/d/1YH4Mm6y-y9qITJQQBxn3Ro7w17y-ZwTj/view)
+- [video-4](https://drive.google.com/file/d/1L9JTfLszG5M95Mmk8Ybkb0OrTF3JEOJU/view)
+- [video-5](https://drive.google.com/file/d/1gD1hqxzdE6zi_2uIFI8y3wKk_NvCbaS-/view)
+- [video-6](https://drive.google.com/file/d/1LgXcpRybarzN6Z09PISJzoJZP-pWDDea/view)
+- [video-7](https://drive.google.com/file/d/15XcGXIZPIhRfRj2xxd7x3kW9XuYYLsJ_/view)
 
 **What we did:** classmates stopping by our table during the Dec 7 walk-around put on a glove, picked a song, and played a part (melody or chords) while watching the big screen and their phone for cues.
 
@@ -152,7 +160,7 @@ This code is synced from Tony's fork as of Nov 30. Re-sync `Final Project/code/`
 
 ## 9. Video
 
-Video of user testing lives in `Final Project/media/testing/video-1.mp4` through `video-7.mp4`, recorded during the Dec 7 final presentation walk-around. GitHub doesn't play `.mp4` inline in a README, so link directly to one or two of the best clips here once reviewed, or upload the best one to YouTube/Drive and link it for the write-up.
+Video of user testing, recorded during the Dec 7 final presentation walk-around, is linked from §7d above (hosted on Google Drive, not committed to the repo, to keep it small). [Full folder with all 7 clips](https://drive.google.com/drive/folders/1LgFly6azEs9L6RklRe9fOupOpm13NZNJ).
 
 ## 10. Reflections
 
