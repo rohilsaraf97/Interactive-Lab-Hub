@@ -17,6 +17,8 @@
 
 Everyone builds one piece of hardware and owns one piece of shared software, so no one person ends up doing only wiring or only code. We'll keep this table updated as work actually gets distributed and note any rebalancing in the reflections section.
 
+**How it actually split:** Yuxuan Wang (goes by Tony) and Xie Li (goes by Jack) carried the coding — the server, game UI, and Pi client. Rohil Saraf and Max Corkran did the hardware assembly (gloves, wiring, Pi + MCP3008 setup) and the documentation/write-up. See §10 and §11 for the full breakdown and reflection on this split.
+
 ---
 
 ## 2. Big Idea
@@ -111,7 +113,8 @@ Examples of entries you already have material for from the design conversation: 
 
 <!-- ITERATION LOG: add entries below as they happen -->
 
-- **[date]** — _entry here_
+- **Pre-presentation** — We had one shared big screen for setup and play. It didn't scale to showing five-finger cues clearly for three separate players at once, and pairing a glove to a player was awkward with no per-player interface. So we moved individual pairing and per-player note/finger instructions onto each player's **phone**, keeping the big screen for the overall band view (lobby, live scoreboard, results).
+- **Dec 7 testing** — Testers told us the phone-based individual screens felt distracting, splitting their attention away from the glove and the group. This suggests the next iteration should move back toward (or add) a single shared display everyone reads together, rather than relying on individual phones for in-game cues.
 
 ## 7d. Test with Users
 
@@ -128,12 +131,14 @@ At final presentations (Dec 7), classmates stopped by our table during the walk-
 
 Video clips from the same session: `media/testing/video-1.mp4` through `video-7.mp4`.
 
-**Still needed here (fill in before submitting):**
-- Who tried it (roughly how many people, classmates vs. strangers)
-- What we told them to do / how we set up the test
-- What we actually observed — 2–3 concrete things (confusion, a bug, a "this is fun" reaction, missed notes, etc.)
-- Any scores/ranks testers got
-- What we changed as a result (add to the iteration log in 7c too)
+**What we did:** classmates stopping by our table during the Dec 7 walk-around put on a glove, picked a song, and played a part (melody or chords) while watching the big screen and their phone for cues.
+
+**What we observed:**
+- Testers wanted to try **both gloves**, not just the one we handed them — interest in swapping instruments, not just playing one part.
+- **Fingers got tired** on some instruments — the faster/denser parts tire fingers out quicker than others.
+- **Looking at the phone was a little distracting.** Splitting attention between the glove, the phone (their own notes), and the big screen (the band) pulled focus away from the physical tapping itself. More than one tester suggested a single **shared screen everyone watches together** (compared it to a party game like Twister) would feel more fun and social than individual phones.
+- **Some instruments were noticeably easier to play than others** — difficulty isn't balanced across melody/chords/drums yet.
+- **The wire from glove to Pi restricts movement.** Testers said it would be nice to just raise a hand and tap in the air, without being tethered to the board on their forearm.
 
 ## 8. Archive of Code & Design Files
 
@@ -156,8 +161,24 @@ Video of user testing lives in `Final Project/media/testing/video-1.mp4` through
 
 ## 10. Reflections
 
-_(To fill in — what we learned, what we'd do differently, how work distribution actually played out vs. the plan in section 1.)_
+**What we learned from testing:**
+- **People want to try every instrument, not just one.** Testers kept asking to swap gloves mid-session. If we iterated again, we'd make switching instruments between players quick and expected, not an afterthought.
+- **Physical fatigue is a real constraint we hadn't designed for.** Denser, faster-tapping instruments tire fingers out noticeably quicker than others, which affects how long someone can comfortably play a part — song and pattern design need to account for this, not just difficulty.
+- **The phone split attention in a way that hurt the group feeling.** We added individual phone screens to solve a real pairing/UI problem (see iteration log), but testing showed it came at a cost: players looked down at their own phone instead of at each other or the shared screen. Several testers independently suggested something like a shared screen everyone reads together (comparing it to a party game like Twister) would make the band feel more like a group performance and less like three people on their own phones.
+- **Instrument difficulty isn't balanced.** Melody, chords, and drums didn't feel equally hard, which made the experience uneven depending on which glove a tester got.
+- **The wired glove-to-Pi tether limits the performance itself.** More than one tester said they wished they could just raise a hand and tap in the air — the cable is a real constraint on how physical and expressive the playing can be.
+
+**What we'd do differently if we restarted:** prioritize a shared, communal display over individual phone screens sooner (even if it meant a simpler pairing flow), playtest instrument difficulty earlier instead of discovering the imbalance at the final demo, and explore a wireless or lower-friction way to mount the sensing hardware so players aren't tethered by a cable.
+
+**Work distribution — how it actually played out vs. the plan in §1:** the plan called for everyone to own one glove plus one shared software piece. In practice it split along different lines: **Yuxuan Wang (Tony) and Xie Li (Jack) did the coding** (server, game UI, Pi client), while **Rohil Saraf and Max Corkran did the hardware assembly and the documentation/write-up**. So the split ended up being coding vs. hardware-and-docs, rather than each person touching both a hardware and a software piece as originally planned. See §11 for the full questionnaire.
 
 ## 11. Group Work Distribution Questionnaire
 
-_(To fill in at the end — how work actually broke down vs. the plan above.)_
+| Person | Role actually played | Main contributions |
+| :--- | :--- | :--- |
+| Yuxuan Wang (Tony) | Coding | Server (`server.py`), game UI, phone-pairing feature, Pi client software |
+| Xie Li (Jack) | Coding | Server/game UI, Pi client software (paired with Tony on the codebase) |
+| Rohil Saraf | Hardware assembly + documentation | Glove wiring (sensors → MCP3008 → Pi), Pi setup, final write-up/README, media organization |
+| Max Corkran | Hardware assembly + documentation | Glove wiring, Pi setup, final write-up/README |
+
+This is a different split from the original plan in §1, which called for each person to own one glove *and* one shared software piece. In practice the team split along coding vs. hardware-and-documentation lines instead. Both halves of the work were real and necessary — the gloves don't work without the software, and the software had nothing to talk to without working gloves — but it's worth naming honestly here since the rubric asks group work to be a genuinely joint effort rather than separate pieces loosely joined together.
