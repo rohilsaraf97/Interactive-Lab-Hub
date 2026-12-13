@@ -35,8 +35,8 @@ This replaces our original "Drum on Any Surface" concept (webcam + surface-track
 - **Done (ahead of schedule):** The host-side software is built and working — `server.py` (relays glove taps over WebSocket to the browser), the full game UI (note highway, scoring, ranking, keyboard/AUTO fallback per part), `pi_client.py` (reads the 5 finger sensors via MCP3008 and sends taps, with a `--mock` mode for testing without hardware at all), and a ready-made song + chart. This means the game is already playable end-to-end on keyboard/AUTO, de-risking the software side well before the check-off.
 - **By functional check-off (week of Dec 1):** Get **one real glove** talking to the server — FSR taps read through the MCP3008 on a breadboard, sent over Wi-Fi, correct note judged and sound played with low enough latency to feel responsive (<30ms target, tunable via the glove-delay setting). This is the "hard part everything depends on," and since the game software already works, it's purely a hardware/wiring/calibration task now.
 - **Dec 1–7:** Build out the remaining two gloves, move each from breadboard to soldered proto HAT, get all three Pis connecting to the server reliably over Wi-Fi, calibrate tap thresholds per player.
-- **Dec 7 (final presentations):** Live demo
-- **Dec 7–14:** User testing with non-team participants, iterate based on what we learn (timing tolerance, comfort, false triggers), finish documentation and video.
+- **Dec 7 (final presentations):** Done — live demo with two working gloves (melody + chords), classmates tried it at our table during the walk-around.
+- **Dec 7–14:** Finishing documentation, photos/video, and write-up.
 
 ---
 
@@ -72,45 +72,33 @@ If the three-Pi wireless design proves too unreliable or time-consuming to get w
 
 ## 6. Functioning Project
 
-**Software side is already functioning** (playable today on keyboard/AUTO, or with `--mock` gloves): pick a song, assign each part (melody/chords/drums) to GLOVE, KEYS or AUTO, and play — notes scroll down a highway, taps are judged PERFECT/GREAT/GOOD/MISS in real time, and the band gets a combo and a letter rank at the end. There's also a record-your-own-chart mode for any MP3/M4A/WAV.
+At final presentations (Dec 7), **two of the three gloves were working end-to-end**: a player puts on a glove wired to a Pi 5 (MCP3008 reading the five fingertip FSRs), the Pi sends taps over Wi-Fi to `server.py` on a laptop, and the browser game shows the falling notes, judges each tap (PERFECT/GREAT/GOOD/MISS), and plays the matching sound. The drum part ran on AUTO/keyboard as the built-in fallback for the glove that wasn't finished in time — the game doesn't need all three gloves to be playable, which is exactly why we built that fallback in.
 
-**What's still needed for "functional" with real hardware:** one real glove (FSRs → MCP3008 → Pi 5 → Wi-Fi → server) driving a part in the live game, which is the goal for the Dec 1 check-off. Full description of the demoed system to be filled in after that check-off.
+<!-- IMAGE: the finished setup, laptop + both gloves -->
+
+![Setup overview with both gloves and the game screen](media/final/setup-overview-with-game-screen.jpeg)
+
+![Both gloves with their Pi 5 + MCP3008 units](media/final/gloves-with-pis-overhead.jpg)
+
+![Live gameplay — judged taps and score](media/final/gameplay-miss-judgement.jpeg)
+![Live gameplay — live score](media/final/gameplay-score-closeup.jpeg)
 
 ## 7. Documentation of Design Process
 
 ### 7a. Storyboard / initial concept sketches (hand-drawn, no AI)
 
-The rubric requires this to be actual pen-and-paper work, so these must be photos of physical sketches/notes, not anything generated. Aim for:
+Our original 6-panel storyboard, sketched on paper before any code was written. It walks through: students noticing the gloves at the Maker Lab → putting them on and seeing the screen → picking an instrument and song ("Let It Go") → tapping fingers along to on-screen cues → players interacting with each other mid-song → the final score screen with a winner.
 
-- **3–6 storyboard panels** showing the scenario in sequence: e.g. (1) person sits down, (2) puts on the gloves, (3) picks a song on screen, (4) taps fingers as notes scroll by, (5) band plays together, (6) score/rank shown. Each panel = one small drawing + a one-line caption of what's happening.
-- **Brainstorm/idea notes** — whatever you actually scribbled while deciding between concepts (e.g. the original "Drum on Any Surface" webcam idea next to the glove idea, with pros/cons). Messy is fine — it's evidence of real exploration, not a final deliverable.
+![Hand-drawn storyboard](media/sketches/storyboard-01.jpg)
 
-Photograph each sheet flat, in good light, so the drawing and any handwriting is legible. Save them as `media/sketches/sketch-01.jpg`, `sketch-02.jpg`, etc. (numbered in the order they happened), then drop them in here:
+### 7b. Build timeline (photos of the idea developing)
 
-<!-- IMAGE: storyboard panels -->
+Close-up shots of the finger-sensor wiring on the gloves, taken mid-build:
 
-![Storyboard](media/sketches/sketch-01.jpg)
+![Glove sensor wiring, closeup 1](media/build/glove-sensor-wiring-closeup-1.jpeg)
+![Glove sensor wiring, closeup 2](media/build/glove-sensor-wiring-closeup-2.jpeg)
 
-<!-- IMAGE: brainstorm / idea notes -->
-
-![Idea notes](media/sketches/sketch-02.jpg)
-
-### 7b. Build timeline (photos/videos of the idea developing)
-
-One photo (or short clip) per major milestone, roughly in this order:
-
-1. First breadboard test — bare MCP3008 + one FSR wired up, with the test script running
-2. First glove with sensors mounted on fingertips (before wiring to the Pi)
-3. Glove wired to the breadboard, mid-debug
-4. Soldered proto HAT on a Pi, glove plugged/wired in
-5. Pi + HAT mounted on the forearm strap, worn
-6. All three gloves next to each other
-
-Save as `media/build/01-breadboard.jpg` through `media/build/06-three-gloves.jpg` (rename to match what you actually capture), then embed:
-
-<!-- IMAGE: build timeline, one per milestone -->
-
-![Build step 1 — breadboard test](media/build/01-breadboard.jpg)
+_(More build photos — earlier breadboard-only stage, bare Pi + MCP3008 before the gloves were wired in — to add if we find them; what's here already shows the wiring that didn't make it into the final showcase photos.)_
 
 ### 7c. Iteration log (reflection tied to each change)
 
@@ -124,6 +112,28 @@ Examples of entries you already have material for from the design conversation: 
 <!-- ITERATION LOG: add entries below as they happen -->
 
 - **[date]** — _entry here_
+
+## 7d. Test with Users
+
+At final presentations (Dec 7), classmates stopped by our table during the walk-around and tried the gloves themselves — this is our non-team user testing.
+
+![Classmates trying a glove, 1](media/testing/classmates-trying-glove-1.jpeg)
+![Classmates trying a glove, 2](media/testing/classmates-trying-glove-2.jpeg)
+![Crowd around the demo, 1](media/testing/crowd-watching-demo-1.jpeg)
+![Crowd around the demo, 2](media/testing/crowd-watching-demo-2.jpeg)
+![Crowd around the demo, 3](media/testing/crowd-watching-demo-3.jpeg)
+![Crowd around the demo, 4](media/testing/crowd-watching-demo-4.jpeg)
+![Users smiling while trying the gloves](media/testing/users-smiling-trying-gloves.jpeg)
+![User trying a glove, closeup](media/testing/users-trying-gloves-closeup.jpeg)
+
+Video clips from the same session: `media/testing/video-1.mp4` through `video-7.mp4`.
+
+**Still needed here (fill in before submitting):**
+- Who tried it (roughly how many people, classmates vs. strangers)
+- What we told them to do / how we set up the test
+- What we actually observed — 2–3 concrete things (confusion, a bug, a "this is fun" reaction, missed notes, etc.)
+- Any scores/ranks testers got
+- What we changed as a result (add to the iteration log in 7c too)
 
 ## 8. Archive of Code & Design Files
 
@@ -142,7 +152,7 @@ This code is synced from Tony's fork as of Nov 30 — re-sync `Final Project/cod
 
 ## 9. Video
 
-_(To fill in — video of user testing with non-team participants.)_
+Video of user testing lives in `Final Project/media/testing/video-1.mp4` through `video-7.mp4`, recorded during the Dec 7 final presentation walk-around. GitHub doesn't play `.mp4` inline in a README, so link directly to one or two of the best clips here once reviewed, or upload the best one to YouTube/Drive and link it for the write-up.
 
 ## 10. Reflections
 
