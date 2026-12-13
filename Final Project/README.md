@@ -8,88 +8,88 @@
 
 ## 1. Team & Work Distribution
 
-| Person               | Hardware (one glove each)                            | Software (shared piece)                                                                   |
-| :------------------- | :--------------------------------------------------- | :---------------------------------------------------------------------------------------- |
-| Rohil Saraf          | Melody glove — sensors, wiring, Pi 5 + MCP3008 setup | Tap-detection/signal processing (reading the MCP3008, debouncing, per-finger calibration) |
-| Yuxuan Wang (yw2946) | Chord glove — sensors, wiring, Pi 5 + MCP3008 setup  | Networking layer (host hotspot, Pi→host message protocol, latency testing)                |
-| Max Corkran (mc3223) | Drum glove — sensors, wiring, Pi 5 + MCP3008 setup   | Sound engine (audio playback, instrument sound mapping, latency tuning)                   |
-| Xie Li (xl2323)      | Sensor calibration/QA across all three gloves        | On-screen note/rhythm guide (the display that shows which finger to tap and when)         |
+Original plan, one glove and one shared software piece per person:
 
-Everyone builds one piece of hardware and owns one piece of shared software, so no one person ends up doing only wiring or only code. We'll keep this table updated as work actually gets distributed and note any rebalancing in the reflections section.
+| Person | Hardware (planned) | Software (shared piece) |
+| :--- | :--- | :--- |
+| Rohil Saraf | Melody glove: sensors, wiring, Pi 5 + MCP3008 setup | Tap detection and signal processing (MCP3008 reads, debouncing, per-finger calibration) |
+| Yuxuan Wang (yw2946) | Chord glove: sensors, wiring, Pi 5 + MCP3008 setup | Networking (host hotspot, Pi to host protocol, latency testing) |
+| Max Corkran (mc3223) | Drum glove: sensors, wiring, Pi 5 + MCP3008 setup | Sound engine (playback, instrument mapping, latency tuning) |
+| Xie Li (xl2323) | Sensor calibration and QA across gloves | On-screen note/rhythm guide |
 
-**How it actually split:** Yuxuan Wang (goes by Tony) and Xie Li (goes by Jack) carried the coding — the server, game UI, and Pi client. Rohil Saraf and Max Corkran did the hardware assembly (gloves, wiring, Pi + MCP3008 setup) and the documentation/write-up. See §10 and §11 for the full breakdown and reflection on this split.
+We ended up building two gloves (melody and chords), not three. See **how it actually split** below and the full breakdown in §10 and §11.
+
+**How it actually split:** Yuxuan Wang (goes by Tony) and Xie Li (goes by Jack) did the coding: the server, game UI, and Pi client. Rohil Saraf and Max Corkran did the hardware assembly (gloves, wiring, Pi + MCP3008 setup) and the documentation.
 
 ---
 
 ## 2. Big Idea
 
-**Glove Band** turns three gloves into three different instruments — melody, chord, and drums (rhythm). Each glove has a force-sensitive resistor (FSR) on every fingertip. A Raspberry Pi 5 worn on the forearm (with an MCP3008 ADC on a proto HAT) reads that glove's five fingers and sends tap events over Wi-Fi to a `server.py` running on a host laptop. The host runs a browser-based rhythm game (`static/index.html` + `game.js`): notes scroll down a highway toward a line, each glove's finger boxes light up as the player taps, and every tap is judged **PERFECT / GREAT / GOOD / MISS** against the beat. At the end of a song each player and the whole band get a letter rank (S/A/B/C/D) plus combo-based bonuses like FULL COMBO.
+**Glove Band** turns gloves into instruments: melody, chords, and drums. Each glove has a force-sensitive resistor on every fingertip. A Raspberry Pi 5 worn on the forearm, with an MCP3008 ADC on a proto HAT, reads that glove's five fingers and sends tap events over Wi-Fi to `server.py` on a host laptop. The host runs a browser-based rhythm game (`static/index.html` + `game.js`): notes scroll down a highway, each glove's finger boxes light up as the player taps, and every tap is judged PERFECT, GREAT, GOOD, or MISS against the beat. At the end of a song each player and the whole band get a letter rank (S to D) plus combo bonuses like FULL COMBO.
 
-Any part (melody, chords, drums) can be played by a connected glove, by keyboard (`Q W E R T` / `A S D F G` / `Z X C V B`, thumb → pinky), or set to AUTO so the computer plays it — so the game is playable and testable even before all three gloves are wired up. There's also a "bring your own song" mode: load any MP3/M4A/WAV, record a note chart by tapping along on gloves or keyboard, and play it back; a full ready-made chart ("Legends Never Die") ships with the project alongside a few original songs in `static/songs.js`.
+We built two gloves, melody and chords. Drums always plays on AUTO or keyboard. Any part can be played by a connected glove, by keyboard (`Q W E R T` for melody, `A S D F G` for chords, `Z X C V B` for drums, thumb to pinky), or set to AUTO so the computer plays it. That means the game is playable and testable before any glove is wired up. There's also a "bring your own song" mode: load any MP3, M4A, or WAV, record a note chart by tapping along, and play it back. A full ready-made chart ("Legends Never Die") ships with the project alongside a few original songs in `static/songs.js`.
 
-This replaces our original "Drum on Any Surface" concept (webcam + surface-tracking gloves). We moved away from computer-vision surface detection because it added occlusion and calibration risk without adding to the core interaction; fingertip sensing alone is enough to know which finger is tapping and how hard.
+This replaces our original "Drum on Any Surface" concept (webcam + surface-tracking gloves). We dropped the webcam because it added occlusion and calibration risk without adding to the core interaction. Fingertip sensing alone is enough to know which finger is tapping and how hard.
 
 ---
 
 ## 3. Project Timeline
 
-- **Done (Nov 16–18 working sessions):** Settled on the final design after iterating through several versions (webcam+gloves → wired single-host → one Pi per glove → Pi-per-glove with laptop as host). Priced and identified parts.
-- **Done (ahead of schedule):** The host-side software is built and working — `server.py` (relays glove taps over WebSocket to the browser), the full game UI (note highway, scoring, ranking, keyboard/AUTO fallback per part), `pi_client.py` (reads the 5 finger sensors via MCP3008 and sends taps, with a `--mock` mode for testing without hardware at all), and a ready-made song + chart. This means the game is already playable end-to-end on keyboard/AUTO, de-risking the software side well before the check-off.
-- **By functional check-off (week of Dec 1):** Get **one real glove** talking to the server — FSR taps read through the MCP3008 on a breadboard, sent over Wi-Fi, correct note judged and sound played with low enough latency to feel responsive (<30ms target, tunable via the glove-delay setting). This is the "hard part everything depends on," and since the game software already works, it's purely a hardware/wiring/calibration task now.
-- **Dec 1–7:** Build out the remaining two gloves, move each from breadboard to soldered proto HAT, get all three Pis connecting to the server reliably over Wi-Fi, calibrate tap thresholds per player.
-- **Dec 7 (final presentations):** Done — live demo with two working gloves (melody + chords), classmates tried it at our table during the walk-around.
-- **Dec 7–14:** Finishing documentation, photos/video, and write-up.
+- **Done (Nov 16 to 18 working sessions):** Settled on the final design after iterating through several versions (webcam and gloves, then a wired single host, then one Pi per glove, then Pi per glove with a laptop as host). Priced and identified parts.
+- **Done, ahead of schedule:** The host-side software is built and working: `server.py` relays glove taps over WebSocket to the browser, the game UI has a note highway, scoring, ranking, and a keyboard/AUTO fallback per part, and `pi_client.py` reads the five finger sensors via MCP3008 and sends taps (with a `--mock` mode for testing without hardware). A ready-made song and chart ship with it. The game was playable end to end on keyboard/AUTO well before the check-off.
+- **By functional check-off (week of Dec 1):** Got one real glove talking to the server: FSR taps read through the MCP3008, sent over Wi-Fi, judged, and played with low enough latency to feel responsive.
+- **Dec 1 to 7:** Built the second glove (chords), got both Pis connecting to the server reliably, calibrated tap thresholds per player.
+- **Dec 7 (final presentations):** Done. Live demo with both gloves (melody and chords) working; classmates tried it at our table during the walk-around.
+- **Dec 7 to 14:** Finishing documentation, photos, video, and write-up.
 
 ---
 
 ## 4. Parts to Acquire
 
-| Part                                    | Qty                       | Notes                                                                                                                        |
-| :-------------------------------------- | :------------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
-| Raspberry Pi 5                          | 3                         | Already have these                                                                                                           |
-| MCP3008 ADC chip (+ DIP-16 socket)      | 3 (+1 spare)              | Pi 5 has no analog input, needed to read the FSRs                                                                            |
-| Proto HAT (40-pin, full-size Pi)        | 3                         | One per Pi, holds the MCP3008 + resistors, solders onto the GPIO header                                                      |
-| Force-sensitive resistor (FSR 402, ½")  | 15 (+5 spares)            | One per fingertip per glove, 3 gloves × 5 fingers                                                                            |
-| 10kΩ resistors                          | 15 (+spares)              | One per finger channel, pull-down to ground                                                                                  |
-| Thin fitted gloves                      | 3 (2 sizes on hand)       | Base for mounting sensors                                                                                                    |
-| Hookup wire, heat-shrink, thread/Velcro | 1 set                     | Wiring fingertip sensors to the HAT, mounting Pi to forearm strap                                                            |
-| Forearm strap/armband                   | 3                         | Holds the Pi + power bank on each player's arm                                                                               |
-| USB-C power bank (5V/3A)                | 3                         | Powers each worn Pi                                                                                                          |
-| microSD card                            | 3 (if not already set up) | Per Pi, if not already imaged                                                                                                |
-| Host computer                           | 1 (existing laptop)       | Runs the display, sound engine, and receives Wi-Fi taps — no separate speaker needed, laptop speakers are enough for testing |
+| Part | Qty | Notes |
+| :--- | :--- | :--- |
+| Raspberry Pi 5 | 2 | One per glove |
+| MCP3008 ADC chip (+ DIP-16 socket) | 2 (+1 spare) | Pi 5 has no analog input, needed to read the FSRs |
+| Proto HAT (40-pin, full-size Pi) | 2 | One per Pi, holds the MCP3008 + resistors, solders onto the GPIO header |
+| Force-sensitive resistor (FSR 402, 1/2") | 10 (+5 spares) | One per fingertip, 2 gloves x 5 fingers |
+| 10k ohm resistors | 10 (+spares) | One per finger channel, pull-down to ground |
+| Thin fitted gloves | 2 | Base for mounting sensors |
+| Hookup wire, heat-shrink, thread/Velcro | 1 set | Wiring fingertip sensors to the HAT, mounting Pi to forearm strap |
+| Forearm strap/armband | 2 | Holds the Pi + power bank on each player's arm |
+| USB-C power bank (5V/3A) | 2 | Powers each worn Pi |
+| microSD card | 2 (if not already set up) | Per Pi, if not already imaged |
+| Host computer | 1 (existing laptop) | Runs the display, sound engine, and receives Wi-Fi taps |
 
-Estimated total: ~$250–300 for sensors, HATs, MCP3008s, straps, and power banks (Pis already owned).
+Estimated total: ~$170 to 200 for sensors, HATs, MCP3008s, straps, and power banks (Pis already owned).
 
 ---
 
 ## 5. Fallback Plan
 
-If the three-Pi wireless design proves too unreliable or time-consuming to get working:
+If the multi-glove wireless design proved too unreliable or slow to get working:
 
-0. **Already built in — keyboard/AUTO fallback.** The game already lets any part be played on keyboard or handed to AUTO, and `pi_client.py --mock` simulates a glove from any computer. So even if a glove is broken on demo day, the band can still play and be judged — this isn't a "last resort," it's already how we're testing today.
-1. **First fallback — go wired.** Skip the per-glove Pi + Wi-Fi networking and instead run each glove's 6-wire bundle directly to MCP3008 breakouts wired to the host computer (e.g., over USB-serial or a shared SPI breakout). Sensing, calibration, and the on-screen guide stay exactly the same — we just lose the "wearable" aspect and players are tethered to the host by a cable.
-2. **Second fallback — narrow to one glove.** If even the wired version can't be finished for all three gloves in time, get **one glove fully working end-to-end** (finger sensing → host → on-screen guide → correct sound), and present the other two instruments as a stretch goal / what we'd build next, clearly documented as such.
+0. **Already built in: keyboard/AUTO fallback.** The game lets any part be played on keyboard or handed to AUTO, and `pi_client.py --mock` simulates a glove from any computer. Even if a glove is broken on demo day, the band can still play and be judged. This isn't a last resort, it's how we tested all along.
+1. **First fallback: go wired.** Skip the per-glove Pi and Wi-Fi networking, and instead run each glove's wire bundle directly to an MCP3008 breakout wired to the host computer. Sensing, calibration, and the on-screen guide stay the same; we'd just lose the wearable aspect.
+2. **Second fallback: narrow the glove count.** If a glove couldn't be finished in time, get the working gloves fully functional end to end and present the rest as a stretch goal. This is what actually happened: we finished melody and chords, and left drums on AUTO/keyboard.
 
 ---
 
 ## 6. Functioning Project
 
-At final presentations (Dec 7), **two of the three gloves were working end-to-end**: a player puts on a glove wired to a Pi 5 (MCP3008 reading the five fingertip FSRs), the Pi sends taps over Wi-Fi to `server.py` on a laptop, and the browser game shows the falling notes, judges each tap (PERFECT/GREAT/GOOD/MISS), and plays the matching sound. The drum part ran on AUTO/keyboard as the built-in fallback for the glove that wasn't finished in time — the game doesn't need all three gloves to be playable, which is exactly why we built that fallback in.
-
-<!-- IMAGE: the finished setup, laptop + both gloves -->
+At final presentations (Dec 7), **both gloves worked end to end**: a player puts on a glove wired to a Pi 5, the MCP3008 reads the five fingertip FSRs, the Pi sends taps over Wi-Fi to `server.py` on a laptop, and the browser game shows the falling notes, judges each tap, and plays the matching sound. Drums ran on AUTO/keyboard, the built-in fallback, since we only built two gloves.
 
 ![Setup overview with both gloves and the game screen](media/final/setup-overview-with-game-screen.jpeg)
 
 ![Both gloves with their Pi 5 + MCP3008 units](media/final/gloves-with-pis-overhead.jpg)
 
-![Live gameplay — judged taps and score](media/final/gameplay-miss-judgement.jpeg)
-![Live gameplay — live score](media/final/gameplay-score-closeup.jpeg)
+![Live gameplay, judged taps and score](media/final/gameplay-miss-judgement.jpeg)
+![Live gameplay, live score](media/final/gameplay-score-closeup.jpeg)
 
 ## 7. Documentation of Design Process
 
 ### 7a. Storyboard / initial concept sketches (hand-drawn, no AI)
 
-Our original 6-panel storyboard, sketched on paper before any code was written. It walks through: students noticing the gloves at the Maker Lab → putting them on and seeing the screen → picking an instrument and song ("Let It Go") → tapping fingers along to on-screen cues → players interacting with each other mid-song → the final score screen with a winner.
+Our original storyboard, sketched on paper before any code was written. Students notice the gloves at the Maker Lab, put them on and see the screen, pick an instrument and song ("Let It Go"), tap fingers along to on-screen cues, interact with each other mid-song, then see the final score screen with a winner.
 
 ![Hand-drawn storyboard](media/sketches/storyboard-01.jpg)
 
@@ -100,25 +100,20 @@ Close-up shots of the finger-sensor wiring on the gloves, taken mid-build:
 ![Glove sensor wiring, closeup 1](media/build/glove-sensor-wiring-closeup-1.jpeg)
 ![Glove sensor wiring, closeup 2](media/build/glove-sensor-wiring-closeup-2.jpeg)
 
-_(More build photos — earlier breadboard-only stage, bare Pi + MCP3008 before the gloves were wired in — to add if we find them; what's here already shows the wiring that didn't make it into the final showcase photos.)_
+_(More build photos, an earlier breadboard-only stage with a bare Pi and MCP3008 before the gloves were wired in, to add if we find them.)_
 
-### 7c. Iteration log (reflection tied to each change)
+### 7c. Iteration log
 
-A short running log, one entry per real design change — not a summary at the end, but written close to when it happened. Format:
+A short running log, one entry per real design change, written close to when it happened.
 
-> **[Date] — [What changed]**
-> We tried _X_. It didn't work because _Y_. So we changed to _Z_.
-
-Examples of entries you already have material for from the design conversation: dropping the webcam (occlusion/calibration risk), moving from a wired single-host design to one Pi per glove, moving the game host from a Pi to a laptop. Add new entries here as the hardware build hits real snags (e.g. a sensor reads noisy, a plug keeps falling out, Wi-Fi drops taps).
-
-<!-- ITERATION LOG: add entries below as they happen -->
-
-- **Pre-presentation** — We had one shared big screen for setup and play. It didn't scale to showing five-finger cues clearly for three separate players at once, and pairing a glove to a player was awkward with no per-player interface. So we moved individual pairing and per-player note/finger instructions onto each player's **phone**, keeping the big screen for the overall band view (lobby, live scoreboard, results).
-- **Dec 7 testing** — Testers told us the phone-based individual screens felt distracting, splitting their attention away from the glove and the group. This suggests the next iteration should move back toward (or add) a single shared display everyone reads together, rather than relying on individual phones for in-game cues.
+- **Design phase:** Dropped the webcam-based surface tracking. Occlusion and calibration made it unreliable, and fingertip sensing alone was enough to know which finger tapped and how hard.
+- **Design phase:** Moved from a wired single-host design to one Pi per glove, then settled on a laptop as the host instead of a Pi, since the laptop has more compute for the game and sound.
+- **Pre-presentation:** We had one shared big screen for setup and play. It didn't scale to showing five-finger cues clearly for multiple players at once, and pairing a glove to a player was awkward with no per-player interface. So we moved individual pairing and per-player note instructions onto each player's phone, keeping the big screen for the overall band view.
+- **Dec 7 testing:** Testers said the phone-based individual screens felt distracting. This suggests the next iteration should move back toward a single shared display everyone reads together, instead of relying on individual phones for in-game cues.
 
 ## 7d. Test with Users
 
-At final presentations (Dec 7), classmates stopped by our table during the walk-around and tried the gloves themselves — this is our non-team user testing.
+At final presentations (Dec 7), classmates stopped by our table during the walk-around and tried the gloves themselves. This is our non-team user testing.
 
 ![Classmates trying a glove, 1](media/testing/classmates-trying-glove-1.jpeg)
 ![Classmates trying a glove, 2](media/testing/classmates-trying-glove-2.jpeg)
@@ -134,26 +129,26 @@ Video clips from the same session: `media/testing/video-1.mp4` through `video-7.
 **What we did:** classmates stopping by our table during the Dec 7 walk-around put on a glove, picked a song, and played a part (melody or chords) while watching the big screen and their phone for cues.
 
 **What we observed:**
-- Testers wanted to try **both gloves**, not just the one we handed them — interest in swapping instruments, not just playing one part.
-- **Fingers got tired** on some instruments — the faster/denser parts tire fingers out quicker than others.
-- **Looking at the phone was a little distracting.** Splitting attention between the glove, the phone (their own notes), and the big screen (the band) pulled focus away from the physical tapping itself. More than one tester suggested a single **shared screen everyone watches together** (compared it to a party game like Twister) would feel more fun and social than individual phones.
-- **Some instruments were noticeably easier to play than others** — difficulty isn't balanced across melody/chords/drums yet.
-- **The wire from glove to Pi restricts movement.** Testers said it would be nice to just raise a hand and tap in the air, without being tethered to the board on their forearm.
+- Testers wanted to try both gloves, not just the one we handed them. Interest in swapping instruments, not just playing one part.
+- Fingers got tired on some instruments. The faster, denser parts tire fingers out quicker than others.
+- Looking at the phone was a little distracting. Splitting attention between the glove, the phone, and the big screen pulled focus away from the physical tapping itself. More than one tester suggested a single shared screen everyone watches together, like a party game such as Twister, would feel more fun and social than individual phones.
+- Some instruments were noticeably easier to play than others. Difficulty isn't balanced across melody and chords yet.
+- The wire from glove to Pi restricts movement. Testers said it would be nice to just raise a hand and tap in the air, without being tethered to the board on their forearm.
 
 ## 8. Archive of Code & Design Files
 
-The game software is built and lives in [`Final Project/code/`](code/) in this repo (synced from teammate Tony's fork, where it's maintained):
+The game software is built and lives in [`Final Project/code/`](code/) in this repo, synced from teammate Tony's fork, where it's maintained:
 
-| File                                                    | Runs on             | What it does                                                                                    |
-| :------------------------------------------------------ | :------------------ | :---------------------------------------------------------------------------------------------- |
-| `server.py`                                             | Host computer       | Serves the game page, relays glove taps over WebSocket (`aiohttp`)                              |
-| `pi_client.py`                                          | Each Pi             | Reads the 5 finger sensors via MCP3008, sends taps (`--mock` mode for testing without hardware) |
-| `static/index.html`, `game.js`, `audio.js`, `style.css` | Browser             | The game itself — lobby, note highway, judging/scoring, sound                                   |
-| `static/songs.js`                                       | Browser             | Song definitions (notes/chords/drum patterns per part)                                          |
-| `charts/legends-never-die.gloveband.json`               | Browser             | A ready-made full chart for all three gloves                                                    |
-| `start-mac.command`                                     | Host computer (Mac) | One-click setup + launch                                                                        |
+| File | Runs on | What it does |
+| :--- | :--- | :--- |
+| `server.py` | Host computer | Serves the game page, relays glove taps over WebSocket (`aiohttp`) |
+| `pi_client.py` | Each Pi | Reads the 5 finger sensors via MCP3008, sends taps (`--mock` mode for testing without hardware) |
+| `static/index.html`, `game.js`, `audio.js`, `style.css` | Browser | The game itself: lobby, note highway, judging/scoring, sound |
+| `static/songs.js` | Browser | Song definitions (notes/chords/drum patterns per part) |
+| `charts/legends-never-die.gloveband.json` | Browser | A ready-made full chart for all three parts (melody, chords, drums) |
+| `start-mac.command` | Host computer (Mac) | One-click setup + launch |
 
-This code is synced from Tony's fork as of Nov 30 — re-sync `Final Project/code/` from there before the final write-up if it changes further.
+This code is synced from Tony's fork as of Nov 30. Re-sync `Final Project/code/` from there before the final write-up if it changes further.
 
 ## 9. Video
 
@@ -162,15 +157,15 @@ Video of user testing lives in `Final Project/media/testing/video-1.mp4` through
 ## 10. Reflections
 
 **What we learned from testing:**
-- **People want to try every instrument, not just one.** Testers kept asking to swap gloves mid-session. If we iterated again, we'd make switching instruments between players quick and expected, not an afterthought.
-- **Physical fatigue is a real constraint we hadn't designed for.** Denser, faster-tapping instruments tire fingers out noticeably quicker than others, which affects how long someone can comfortably play a part — song and pattern design need to account for this, not just difficulty.
-- **The phone split attention in a way that hurt the group feeling.** We added individual phone screens to solve a real pairing/UI problem (see iteration log), but testing showed it came at a cost: players looked down at their own phone instead of at each other or the shared screen. Several testers independently suggested something like a shared screen everyone reads together (comparing it to a party game like Twister) would make the band feel more like a group performance and less like three people on their own phones.
-- **Instrument difficulty isn't balanced.** Melody, chords, and drums didn't feel equally hard, which made the experience uneven depending on which glove a tester got.
-- **The wired glove-to-Pi tether limits the performance itself.** More than one tester said they wished they could just raise a hand and tap in the air — the cable is a real constraint on how physical and expressive the playing can be.
+- People want to try every instrument, not just one. Testers kept asking to swap gloves mid-session. Next time, switching instruments between players should be quick and expected, not an afterthought.
+- Physical fatigue is a real constraint we hadn't designed for. Denser, faster-tapping instruments tire fingers out noticeably quicker than others. Song and pattern design need to account for this, not just difficulty.
+- The phone split attention in a way that hurt the group feeling. We added individual phone screens to solve a real pairing/UI problem (see the iteration log), but testing showed a cost: players looked down at their own phone instead of at each other or the shared screen. Several testers independently suggested a shared screen everyone reads together would make the band feel more like a group performance and less like separate people each on their own phone.
+- Instrument difficulty isn't balanced. Melody and chords didn't feel equally hard, which made the experience uneven depending on which glove a tester got.
+- The wired glove-to-Pi tether limits the performance itself. More than one tester said they wished they could just raise a hand and tap in the air. The cable is a real constraint on how physical and expressive the playing can be.
 
-**What we'd do differently if we restarted:** prioritize a shared, communal display over individual phone screens sooner (even if it meant a simpler pairing flow), playtest instrument difficulty earlier instead of discovering the imbalance at the final demo, and explore a wireless or lower-friction way to mount the sensing hardware so players aren't tethered by a cable.
+**What we'd do differently if we restarted:** prioritize a shared, communal display over individual phone screens sooner, even if it meant a simpler pairing flow. Playtest instrument difficulty earlier instead of discovering the imbalance at the final demo. Explore a wireless or lower-friction way to mount the sensing hardware so players aren't tethered by a cable.
 
-**Work distribution — how it actually played out vs. the plan in §1:** the plan called for everyone to own one glove plus one shared software piece. In practice it split along different lines: **Yuxuan Wang (Tony) and Xie Li (Jack) did the coding** (server, game UI, Pi client), while **Rohil Saraf and Max Corkran did the hardware assembly and the documentation/write-up**. So the split ended up being coding vs. hardware-and-docs, rather than each person touching both a hardware and a software piece as originally planned. See §11 for the full questionnaire.
+**Work distribution, how it actually played out vs. the plan in §1:** the plan called for everyone to own one glove plus one shared software piece. In practice it split differently: Yuxuan Wang (Tony) and Xie Li (Jack) did the coding (server, game UI, Pi client), while Rohil Saraf and Max Corkran did the hardware assembly and the documentation. The split ended up being coding vs. hardware-and-docs, rather than each person touching both a hardware and a software piece as planned. See §11 for the full questionnaire.
 
 ## 11. Group Work Distribution Questionnaire
 
@@ -178,7 +173,7 @@ Video of user testing lives in `Final Project/media/testing/video-1.mp4` through
 | :--- | :--- | :--- |
 | Yuxuan Wang (Tony) | Coding | Server (`server.py`), game UI, phone-pairing feature, Pi client software |
 | Xie Li (Jack) | Coding | Server/game UI, Pi client software (paired with Tony on the codebase) |
-| Rohil Saraf | Hardware assembly + documentation | Glove wiring (sensors → MCP3008 → Pi), Pi setup, final write-up/README, media organization |
+| Rohil Saraf | Hardware assembly + documentation | Glove wiring (sensor to MCP3008 to Pi), Pi setup, final write-up/README, media organization |
 | Max Corkran | Hardware assembly + documentation | Glove wiring, Pi setup, final write-up/README |
 
-This is a different split from the original plan in §1, which called for each person to own one glove *and* one shared software piece. In practice the team split along coding vs. hardware-and-documentation lines instead. Both halves of the work were real and necessary — the gloves don't work without the software, and the software had nothing to talk to without working gloves — but it's worth naming honestly here since the rubric asks group work to be a genuinely joint effort rather than separate pieces loosely joined together.
+This is a different split from the original plan in §1, which called for each person to own one glove and one shared software piece. In practice the team split along coding vs. hardware-and-documentation lines instead. Both halves of the work were real and necessary: the gloves don't work without the software, and the software had nothing to talk to without working gloves. Worth naming honestly here, since the rubric asks group work to be a genuinely joint effort rather than separate pieces loosely joined together.
